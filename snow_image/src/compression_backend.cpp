@@ -3,7 +3,10 @@
 #if defined(SNOW_IMAGE_HAS_PNG)
 #include <zlib.h>
 
-#if !defined(ZLIBNG_VERSION)
+// Windows and macOS build the repository zlib-ng compatibility overlay. Linux
+// distributions that only ship upstream zlib define SNOW_IMAGE_SYSTEM_ZLIB, and
+// the codecs stay on the shared zlib ABI either way.
+#if !defined(ZLIBNG_VERSION) && !defined(SNOW_IMAGE_SYSTEM_ZLIB)
 #error "snow_image PNG support requires the repository zlib-ng compatibility overlay"
 #endif
 #endif

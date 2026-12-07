@@ -19,6 +19,8 @@ option(SNOW_IMAGE_BUILD_FUZZERS "Build libFuzzer codec entry points." OFF)
 option(SNOW_IMAGE_BUILD_BENCHMARKS "Build the command-line codec benchmark." OFF)
 option(SNOW_IMAGE_ENABLE_INSTALL "Install Snow Image as a standalone package." ON)
 option(SNOW_IMAGE_CODEC_PNG "Enable the libpng codec." OFF)
+option(SNOW_IMAGE_ALLOW_SYSTEM_ZLIB
+    "Accept upstream zlib where the zlib-ng compatibility overlay is unavailable." OFF)
 option(SNOW_IMAGE_CODEC_JPEG "Enable the libjpeg-turbo codec." OFF)
 option(SNOW_IMAGE_CODEC_GIF "Enable the giflib codec." OFF)
 option(SNOW_IMAGE_CODEC_ICON "Enable ICO and CUR container codecs." OFF)
@@ -140,9 +142,18 @@ if(SNOW_IMAGE_CODEC_PNG)
         SNOW_IMAGE_HAS_ZLIB_NG_COMPAT)
     set(CMAKE_REQUIRED_LIBRARIES "${_snow_image_required_libraries}")
     unset(_snow_image_required_libraries)
+    # The codecs only call the standard zlib ABI. Windows and macOS use the
+    # repository's zlib-ng compatibility overlay for speed; distributions that
+    # only ship upstream zlib are accepted when explicitly allowed.
     if(NOT SNOW_IMAGE_HAS_ZLIB_NG_COMPAT)
-        message(FATAL_ERROR
-            "PNG support requires zlib-ng compatibility mode. Configure through the repository vcpkg overlay.")
+        if(SNOW_IMAGE_ALLOW_SYSTEM_ZLIB)
+            message(STATUS
+                "snow_image: using the system zlib instead of zlib-ng compatibility mode")
+            list(APPEND SNOW_IMAGE_PRIVATE_DEFINITIONS SNOW_IMAGE_SYSTEM_ZLIB=1)
+        else()
+            message(FATAL_ERROR
+                "PNG support requires zlib-ng compatibility mode. Configure through the repository vcpkg overlay.")
+        endif()
     endif()
     add_library(SnowImage_png_jump OBJECT src/codecs/png_jump.c src/codecs/png_jump.h)
     target_link_libraries(SnowImage_png_jump PRIVATE PNG::PNG)
