@@ -1,4 +1,4 @@
-if(NOT APPLE AND NOT SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
+if(WIN32 AND NOT SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
     # The GPL updater is a standalone Rust package inside the Snow Shot license boundary. The main
     # application links only the Qt process/protocol adapter below.
     set(_snow_shot_updater_manifest_dir
@@ -61,7 +61,7 @@ if(APPLE)
     add_custom_command(TARGET snow_shot POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E rm -f "$<TARGET_FILE_DIR:snow_shot>/snow-shot-updater")
 endif()
-if(NOT APPLE AND NOT SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
+if(WIN32 AND NOT SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
     add_dependencies(snow_shot snow-shot-updater)
     add_custom_command(TARGET snow_shot POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -70,7 +70,7 @@ if(NOT APPLE AND NOT SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
 
     install(PROGRAMS "$<TARGET_FILE:snow-shot-updater-binary>"
         DESTINATION bin COMPONENT SnowShot)
-elseif(SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
+elseif(WIN32 AND SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
     # A reused build directory must not carry executable self-update code into MSIX.
     add_custom_command(TARGET snow_shot POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E rm -f

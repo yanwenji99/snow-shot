@@ -108,6 +108,21 @@ option(
     ON
 )
 
+# Linux ships the capture, annotation, pin, and settings surface only. Recording,
+# the camera, in-process OCR, QR recognition, and self-update stay Windows/macOS
+# features for now; the defaults keep those platforms unchanged.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(_snow_linux_feature_default OFF)
+else()
+    set(_snow_linux_feature_default ON)
+endif()
+option(SNOW_SHOT_ENABLE_RECORDING "Build the screen recording feature." ${_snow_linux_feature_default})
+option(SNOW_SHOT_ENABLE_WEBCAM "Build the webcam capture feature." ${_snow_linux_feature_default})
+option(SNOW_SHOT_ENABLE_OCR_PROCESS "Build and install the standalone OCR process." ${_snow_linux_feature_default})
+option(SNOW_SHOT_ENABLE_QR_RECOGNITION "Link OpenCV for in-process QR recognition." ${_snow_linux_feature_default})
+option(SNOW_SHOT_ENABLE_UPDATER "Build the self-update helper." ${_snow_linux_feature_default})
+unset(_snow_linux_feature_default)
+
 if(APPLE AND SNOW_APPS_BUILD_SNOW_SHOT)
     if(CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS "15.0")
         message(FATAL_ERROR "Snow Shot requires CMAKE_OSX_DEPLOYMENT_TARGET >= 15.0")
