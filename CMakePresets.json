@@ -458,6 +458,7 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "${sourceDir}/.tools/vcpkg/scripts/buildsystems/vcpkg.cmake",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -485,7 +486,12 @@
         "SNOW_SHOT_ENABLE_QR_RECOGNITION": "OFF",
         "SNOW_SHOT_ENABLE_UPDATER": "OFF",
         "SNOW_SHOT_ENABLE_MCP": "OFF",
-        "SNOW_IMAGE_ALLOW_SYSTEM_ZLIB": "ON"
+        "VCPKG_ROOT": "${sourceDir}/.tools/vcpkg",
+        "VCPKG_INSTALLED_DIR": "${sourceDir}/.tools/linux/installed/dynamic",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/vcpkg-overlay-ports",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/cmake/vcpkg-overlay-triplets",
+        "VCPKG_MANIFEST_FEATURES": "snow-shot",
+        "VCPKG_TARGET_TRIPLET": "x64-linux"
       }
     },
     {
