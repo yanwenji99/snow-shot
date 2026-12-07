@@ -81,6 +81,9 @@ impl MonitorId {
         }
     }
 
+    /// Native monitor identity. Recording backends consume it on Windows and macOS;
+    /// the Linux X11 backend addresses monitors by RandR output instead.
+    #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn raw_handle(&self) -> isize {
         self.handle
     }

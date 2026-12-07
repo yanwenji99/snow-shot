@@ -70,15 +70,19 @@ endif()
 if(APPLE)
     set(SNOW_SELECTED_FILES_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/macos/selectedfiles.mm)
     set(SNOW_SELECTED_FILES_LIBRARIES "-framework AppKit" "-framework ApplicationServices")
-else()
+elseif(WIN32)
     set(SNOW_SELECTED_FILES_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/windows/selectedfiles.cpp)
+else()
+    # Linux has no cross-desktop file-manager selection protocol, so the backend
+    # reports Unavailable instead of guessing at a portal that may not exist.
+    set(SNOW_SELECTED_FILES_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/linux/selectedfiles.cpp)
 endif()
 
 set(SNOW_PINNED_PLATFORM_SOURCES)
-if(NOT APPLE)
-    list(APPEND SNOW_PINNED_PLATFORM_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/presentation/pinned/pinnedwindowplatform.cpp)
-endif()
+# The pinned-window platform layer is Qt-generic apart from the Windows and macOS
+# blocks it guards internally, so every platform including Linux builds it.
+list(APPEND SNOW_PINNED_PLATFORM_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/presentation/pinned/pinnedwindowplatform.cpp)
 if(WIN32)
     list(APPEND SNOW_PINNED_PLATFORM_SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/windows/pinnedwindowevents.cpp
@@ -319,24 +323,29 @@ if(NOT TARGET snow_capture_c)
     if(SNOW_SHOT_SCROLLING_PERF_DETAIL)
         list(APPEND _snow_scrolling_perf_features snow-stitch-images-c/perf-instrumentation)
     endif()
+    # The accessibility selector has no Linux backend yet, so its C boundary is
+    # only built where a native provider exists.
+    if(UNIX AND NOT APPLE)
+        set(_snow_ffi_targets snow_capture_c snow_stitch_images_c)
+        set(_snow_ffi_packages snow-capture-c snow-stitch-images-c)
+        set(_snow_ffi_output_names snow_capture_c snow_stitch_images_c)
+    else()
+        set(_snow_ffi_targets snow_capture_c snow_ui_selector_c snow_stitch_images_c)
+        set(_snow_ffi_packages snow-capture-c snow-ui-selector-c snow-stitch-images-c)
+        set(_snow_ffi_output_names snow_capture_c snow_ui_selector_c snow_stitch_images_c)
+    endif()
     snow_add_rust_static_libraries(snow_shot_rust_ffi
         MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
         NO_DEFAULT_FEATURES
         FEATURES ${_snow_scrolling_perf_features}
-        TARGETS
-            snow_capture_c
-            snow_ui_selector_c
-            snow_stitch_images_c
-        PACKAGES
-            snow-capture-c
-            snow-ui-selector-c
-            snow-stitch-images-c
-        OUTPUT_NAMES
-            snow_capture_c
-            snow_ui_selector_c
-            snow_stitch_images_c
+        TARGETS ${_snow_ffi_targets}
+        PACKAGES ${_snow_ffi_packages}
+        OUTPUT_NAMES ${_snow_ffi_output_names}
         STRIP_MSVC_DIRECTIVES
     )
+    unset(_snow_ffi_targets)
+    unset(_snow_ffi_packages)
+    unset(_snow_ffi_output_names)
 endif()
 
 # Selector framework requirements travel with the Rust static library on both Apple targets.
@@ -345,7 +354,7 @@ if(APPLE)
         "-framework ApplicationServices" "-framework CoreFoundation" "-framework CoreGraphics")
 endif()
 
-if(NOT TARGET snow_recording_c)
+if(SNOW_SHOT_ENABLE_RECORDING AND NOT TARGET snow_recording_c)
     snow_add_rust_static_library(snow_recording_c PACKAGE snow-recording-c
         MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}" OUTPUT_NAME snow_recording_c
         NO_DEFAULT_FEATURES)
@@ -377,42 +386,46 @@ endif()
 # OpenCV_DIR that would otherwise shadow it.
 set(OpenCV_DIR "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/opencv4" CACHE PATH
     "OpenCV package configuration directory" FORCE)
-find_package(OpenCV CONFIG REQUIRED)
-include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/FetchSnowShotQrModels.cmake")
-snow_shot_fetch_qr_models(SNOW_SHOT_QR_MODELS_DIR)
+if(SNOW_SHOT_ENABLE_QR_RECOGNITION)
+    find_package(OpenCV CONFIG REQUIRED)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/FetchSnowShotQrModels.cmake")
+    snow_shot_fetch_qr_models(SNOW_SHOT_QR_MODELS_DIR)
+endif()
 find_package(minizip-ng CONFIG REQUIRED)
 include(SnowDiagnostics)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowOcrToolchain.cmake")
-set(SNOW_SHOT_OCR_PROCESS_FEATURES)
-set(SNOW_SHOT_OCR_PROCESS_ENVIRONMENT)
-if(SNOW_APPS_BUILD_BENCHMARKS)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES sizing-validation)
-endif()
-if(WIN32 OR (APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64"))
-    list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES gpu)
-endif()
+if(SNOW_SHOT_ENABLE_OCR_PROCESS)
+    set(SNOW_SHOT_OCR_PROCESS_FEATURES)
+    set(SNOW_SHOT_OCR_PROCESS_ENVIRONMENT)
+    if(SNOW_APPS_BUILD_BENCHMARKS)
+        list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES sizing-validation)
+    endif()
+    if(WIN32 OR (APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64"))
+        list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES gpu)
+    endif()
 
-if(WIN32 OR APPLE)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES crash-diagnostics)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_ENVIRONMENT
-        "SNOW_CRASHPAD_LINK_FILE=${CMAKE_CURRENT_BINARY_DIR}/generated/snow-ocr-crash-$<CONFIG>.rsp"
-        "CARGO_PROFILE_RELEASE_DEBUG=2" "CARGO_PROFILE_RELEASE_FAST_DEBUG=2")
+    if(WIN32 OR APPLE)
+        list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES crash-diagnostics)
+        list(APPEND SNOW_SHOT_OCR_PROCESS_ENVIRONMENT
+            "SNOW_CRASHPAD_LINK_FILE=${CMAKE_CURRENT_BINARY_DIR}/generated/snow-ocr-crash-$<CONFIG>.rsp"
+            "CARGO_PROFILE_RELEASE_DEBUG=2" "CARGO_PROFILE_RELEASE_FAST_DEBUG=2")
+    endif()
+    if(APPLE)
+        list(APPEND SNOW_SHOT_OCR_PROCESS_ENVIRONMENT
+            "CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed"
+            "CARGO_PROFILE_RELEASE_FAST_SPLIT_DEBUGINFO=packed")
+    endif()
+    snow_add_rust_executable(snow_ocr_process
+        PACKAGE snow-ocr-process
+        MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
+        OUTPUT_NAME snow-ocr-process
+        PERFORMANCE_PROFILE
+        REPRODUCIBLE
+        TOOLCHAIN "${SNOW_SHOT_OCR_TOOLCHAIN}"
+        FEATURES ${SNOW_SHOT_OCR_PROCESS_FEATURES}
+        ENVIRONMENT ${SNOW_SHOT_OCR_PROCESS_ENVIRONMENT}
+    )
 endif()
-if(APPLE)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_ENVIRONMENT
-        "CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed"
-        "CARGO_PROFILE_RELEASE_FAST_SPLIT_DEBUGINFO=packed")
-endif()
-snow_add_rust_executable(snow_ocr_process
-    PACKAGE snow-ocr-process
-    MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
-    OUTPUT_NAME snow-ocr-process
-    PERFORMANCE_PROFILE
-    REPRODUCIBLE
-    TOOLCHAIN "${SNOW_SHOT_OCR_TOOLCHAIN}"
-    FEATURES ${SNOW_SHOT_OCR_PROCESS_FEATURES}
-    ENVIRONMENT ${SNOW_SHOT_OCR_PROCESS_ENVIRONMENT}
-)
 
 # The MCP bridge is deliberately a small standalone process.  It only speaks
 # MCP over stdio and connects to an already running Snow Shot instance through
@@ -778,11 +791,11 @@ target_link_libraries(snow_shot_memory_optimization PUBLIC snow_shot_runtime_act
 if(APPLE)
     target_sources(snow_shot_memory_optimization PRIVATE src/platform/macos/memoryoptimization.mm)
     target_link_libraries(snow_shot_memory_optimization PRIVATE Qt6::Gui "-framework AppKit")
-else()
+elseif(WIN32)
     target_sources(snow_shot_memory_optimization PRIVATE src/platform/windows/memoryoptimization.cpp)
-endif()
-if(WIN32)
     target_link_libraries(snow_shot_memory_optimization PRIVATE psapi user32)
+else()
+    target_sources(snow_shot_memory_optimization PRIVATE src/platform/linux/memoryoptimization.cpp)
 endif()
 
 add_library(snow_shot_shortcuts STATIC
@@ -2028,11 +2041,11 @@ target_link_libraries(snow_shot_export_naming PUBLIC Qt6::Gui)
 if(APPLE)
     target_sources(snow_shot_export_naming PRIVATE src/platform/macos/screenshotwindownames.mm)
     target_link_libraries(snow_shot_export_naming PRIVATE "-framework AppKit" "-framework CoreGraphics")
-else()
+elseif(WIN32)
     target_sources(snow_shot_export_naming PRIVATE src/platform/windows/screenshotwindownames.cpp)
-    if(WIN32)
-        target_link_libraries(snow_shot_export_naming PRIVATE dwmapi version)
-    endif()
+    target_link_libraries(snow_shot_export_naming PRIVATE dwmapi version)
+else()
+    target_sources(snow_shot_export_naming PRIVATE src/platform/linux/screenshotwindownames.cpp)
 endif()
 
 set(SNOW_SHOT_IMAGE_EDITING_SOURCES
@@ -2085,9 +2098,6 @@ set(PROJECT_CXX_SOURCES
     src/app/main.cpp
     src/app/singleinstancecoordinator.cpp
     src/platform/physicalcursor.cpp
-    src/platform/windows/windowchrome.cpp
-    src/platform/windows/windowcursorrefresh.h
-    src/platform/windows/scrollinput.cpp
     src/presentation/components/contentcardwidget.cpp
     src/presentation/components/maincontentheaderwidget.cpp
     src/presentation/components/sidebarwidget.cpp
@@ -2272,6 +2282,16 @@ if(APPLE)
         src/platform/macos/systemtraymenu.mm
         src/platform/macos/windowcaptureexclusion.mm)
     list(APPEND PROJECT_HEADERS include/snow_shot/platform/macos/applicationactivation.h)
+elseif(WIN32)
+    list(APPEND PROJECT_CXX_SOURCES
+        src/platform/windows/windowchrome.cpp
+        src/platform/windows/windowcursorrefresh.h
+        src/platform/windows/scrollinput.cpp)
+else()
+    # X11 has no capture exclusion and the window-chrome helpers are Win32-only,
+    # so the Linux build supplies the platform declarations it still needs.
+    list(APPEND PROJECT_CXX_SOURCES
+        src/platform/linux/windowcaptureexclusion.cpp)
 endif()
 
 include(SnowSimd)
@@ -2335,7 +2355,9 @@ target_link_libraries(snow_shot PRIVATE
     snow_shot_image_codec
     MINIZIP::minizip-ng
 )
-include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowShotUpdates.cmake")
+if(SNOW_SHOT_ENABLE_UPDATER)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowShotUpdates.cmake")
+endif()
 if(WIN32)
     target_link_libraries(snow_shot PRIVATE ole32 oleaut32 shell32 uuid)
 endif()
