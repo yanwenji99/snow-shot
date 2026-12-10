@@ -34,7 +34,20 @@ impl CaptureCapabilities {
                 window_enumeration: supported,
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            // X11 readback presents physical pixels through the root window; there
+            // is no window enumeration without XComposite, so callers use regions.
+            Self {
+                backends: vec![CaptureBackendKind::X11],
+                desktop_space: DesktopSpace::PhysicalPixels,
+                cpu_formats: vec![PixelFormat::Rgba8, PixelFormat::Bgra8],
+                native_frames: false,
+                hdr_capture: false,
+                window_enumeration: false,
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             let supported = cfg!(windows);
             Self {

@@ -62,6 +62,9 @@ pub enum CaptureBackendKind {
     Gdi,
 
     ScreenCaptureKit,
+
+    /// X11 MIT-SHM readback, the only capture path on Linux.
+    X11,
 }
 
 /// Resource-free automatic selection, scoped to the display topology that produced it.
@@ -79,6 +82,7 @@ impl CaptureBackendKind {
             Self::WindowsGraphicsCapture => "wgc",
             Self::Gdi => "gdi",
             Self::ScreenCaptureKit => "sck",
+            Self::X11 => "x11",
         }
     }
 }
@@ -124,12 +128,15 @@ impl Default for AutoBackendPolicy {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub const DEFAULT_AUTO_BACKEND_PRIORITY: [CaptureBackendKind; 3] = [
     CaptureBackendKind::WindowsGraphicsCapture,
     CaptureBackendKind::DxgiDuplication,
     CaptureBackendKind::Gdi,
 ];
+
+#[cfg(target_os = "linux")]
+pub const DEFAULT_AUTO_BACKEND_PRIORITY: [CaptureBackendKind; 1] = [CaptureBackendKind::X11];
 
 #[cfg(target_os = "macos")]
 pub const DEFAULT_AUTO_BACKEND_PRIORITY: [CaptureBackendKind; 1] =
